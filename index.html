@@ -68,6 +68,8 @@ details summary{cursor:pointer;font-size:14px;font-weight:600;padding:6px 0}
 .ans{display:inline-flex;gap:2px}
 .ans button{width:24px;height:22px;border-radius:5px;border:1px solid var(--line);background:none;font-size:11px;padding:0}
 .ans button[aria-pressed=true]{background:#1f9d55;border-color:#1f9d55;color:#fff}
+.del{margin-left:auto;border:1px solid var(--line);background:none;border-radius:6px;font-size:11px;padding:1px 6px;color:var(--mute);min-height:22px}
+.del:hover{border-color:#c0392b;color:#c0392b}
 .count{font-size:14px;margin:4px 0 0}.count b{color:var(--acc)}
 .fine{display:grid;gap:12px;margin-top:8px}
 .fine label.f{display:grid;gap:4px;font-size:13px}
@@ -346,6 +348,10 @@ function cleanLine(t){
   return tk.filter(w=>!isCode(w.replace(/[.,;:]$/,''))).join(' ').trim();
 }
 
+/* ---- sınav başlığı / okul bilgisi satırları (soru sanılmasın) ---- */
+const META=[/^\d{1,2}\s*[.\-]?\s*sınıf/,/\d{1,2}\s*\.\s*sınıf(lar)?ı?\b/,/(ortaokulu|ilkokulu|lisesi|kolejı|koleji)\b/,/öğretim\s+yılı/,/20\d\d\s*[-–\/]\s*20\d\d/,/müdürlüğü/,/\d\s*\.\s*dönem/,/dönem\s+\d/,/(ortak|yazılı)\s+sınav/,/\d\s*\.\s*yazılı/,/sınav(ı|\s+soruları)\b/,/dersi\b/];
+function metaScore(l){if(/\?/.test(l)||l.length>170)return 0;return META.filter(r=>r.test(l)).length;}
+
 function parse(raw){
   const ex={title:'',sections:[],questions:[]};
   let sec=null,q=null,qid=0,sid=0;
@@ -363,7 +369,9 @@ function parse(raw){
     if(/^(adı|ad soyad|ad-soyad|soyadı|öğrencinin|numara|no\s*:|sınıfı?\s*:|tarih\s*:|puan\s*:|imza|okul\s*no)/.test(l))continue;
     if((m=t.match(/^cevap\s*[:\-]\s*\(?([A-Ea-e])\)?\s*\.?$/i))){if(q)q.answer=m[1].toUpperCase();continue;}
     if(/^\[görsel\]$/.test(l)){if(q)q.img=true;else if(sec)sec.img=true;continue;}
-    if(!ex.questions.length&&!sec&&/(sınav|yazılı|dönem|sınıf|quiz|test)/.test(l)&&t.length<150&&(t===up(t)||/(dönem|yazılı|sınav)/.test(l))){ex.title=ex.title?ex.title+' – '+t:t;continue;}
+    const ms=metaScore(l),startsClass=/^\d{1,2}\s*[.\-]?\s*sınıf/.test(l);
+    if(!ex.questions.length&&!sec&&((ms>=1&&!(/^\d{1,2}\s*[.)]/.test(t)&&!startsClass&&ms<2))||(/(sınav|yazılı|dönem|quiz|test)/.test(l)&&t.length<150&&t===up(t)))){ex.title=ex.title?ex.title+' – '+t:t;continue;}
+    if((ex.questions.length||sec)&&(ms>=2||startsClass))continue; // sayfa başlarında tekrar eden okul/sınav başlığı
     if(q){const ops=splitOpts(t,q.options.length);if(ops){q.options.push(...ops);continue;}}
     if((m=t.match(/^(?:soru\s*)?(\d{1,2})\s*[\.\)\-–]\s*(.*)$/i))){newQ(m[1],m[2]);continue;}
     const hs=/^([A-HÇ]|I{1,3}|IV|V|VI)\s*[\.\)\-]\s+\S/.test(t)||/^(bölüm|kısım)\b/.test(l);
@@ -884,7 +892,8 @@ function renderList(){
     <span class="qno">${q.no}.</span>
     <div><div class="qtx" title="${Core.esc(q.text)}">${Core.esc(q.text||'(metin yok)')}</div>
     <div class="qmeta"><span class="badge">${TYPEN[q.type]}</span><span title="Bu profil için yük"><span class="load"><i style="width:${Math.round(b[q.id]*100)}%"></i></span></span>
-    ${q.type==='mc'?`<span class="ans" role="group" aria-label="Doğru cevap">${q.options.map(o=>`<button data-a="${q.id}:${o.L}" aria-pressed="${q.answer===o.L}">${o.L}</button>`).join('')}</span>`:''}</div></div></div>`).join('');
+    ${q.type==='mc'?`<span class="ans" role="group" aria-label="Doğru cevap">${q.options.map(o=>`<button data-a="${q.id}:${o.L}" aria-pressed="${q.answer===o.L}">${o.L}</button>`).join('')}</span>`:''}
+    <button class="del" data-del="${q.id}" title="Bu satır soru değil (başlık, açıklama vb.): listeden çıkar">Soru değil ✕</button></div></div></div>`).join('');
   updateCount();
 }
 function updateCount(){
@@ -892,6 +901,9 @@ function updateCount(){
   $('count').innerHTML=`<b>${KEEP.size}</b> / ${n} soru seçili · hedef ${t} (${SEVN[S.sev]} düzey)`;
 }
 $('qlist').addEventListener('change',e=>{const id=+e.target.dataset.q;if(!id)return;e.target.checked?KEEP.add(id):KEEP.delete(id);e.target.closest('.qi').classList.toggle('off',!e.target.checked);updateCount();render();});
+$('qlist').addEventListener('click',e=>{const d=e.target.dataset.del;if(!d)return;
+  const i=EX.questions.findIndex(x=>x.id===+d);if(i<0)return;EX.questions.splice(i,1);
+  KEEP=Core.autoSelect(EX,S.p,SEV[S.sev]);SCR={i:0,ans:{}};renderList();render();});
 $('qlist').addEventListener('click',e=>{const a=e.target.dataset.a;if(!a)return;const[id,L]=a.split(':');const q=EX.questions.find(x=>x.id===+id);q.answer=q.answer===L?null:L;
   e.target.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.a.split(':')[1]===q.answer));render();});
 $('auto').addEventListener('click',()=>{KEEP=Core.autoSelect(EX,S.p,SEV[S.sev]);renderList();render();});
