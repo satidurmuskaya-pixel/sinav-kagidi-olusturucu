@@ -153,7 +153,12 @@ table.key td,table.key th{border-bottom:1px solid var(--line);padding:6px 8px;te
 .sec{font-size:.85em;font-weight:700;margin:0 0 2.5mm;padding:1.5mm 3mm;border-radius:8px;border:1.5px dashed color-mix(in srgb,var(--acc2) 60%,transparent)}
 .psg{border:2px solid color-mix(in srgb,var(--acc2) 40%,transparent);border-radius:12px;padding:3mm 4mm;margin-bottom:4mm;background:#fff7}
 .psg .lab,.given .lab,.ask .lab{font-size:.72em;font-weight:700;color:var(--acc2);letter-spacing:.02em;word-spacing:0;margin-bottom:1mm}
-.q{border:2px solid color-mix(in srgb,var(--acc2) 35%,transparent);border-radius:14px;padding:3mm 4mm;margin:0 0 4mm;background:#ffffff6b}
+.q{border:2px solid color-mix(in srgb,var(--acc2) 35%,transparent);border-radius:14px;padding:3mm 0 3mm 4mm;margin:0 0 4mm;background:#ffffff6b;display:grid;grid-template-columns:minmax(0,1fr) 19mm;gap:0 3mm}
+.qm{min-width:0}
+.qs{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1mm;border-left:2px dashed color-mix(in srgb,var(--acc2) 45%,transparent);padding:0 2mm;letter-spacing:0;word-spacing:0;line-height:1.2}
+.qs .sl{font-size:7.5pt;font-weight:600;opacity:.75}
+.qs .sv{font-size:1.15em;color:var(--acc2)}
+.qs .sbx{width:13mm;height:11mm;border:2px solid currentColor;border-radius:6px;margin-top:2mm}
 .qh{display:flex;align-items:center;gap:3mm;margin-bottom:1.5mm;letter-spacing:0;word-spacing:0}
 .qn{flex:none;width:2em;height:2em;border-radius:50%;background:var(--acc2);color:#fff;display:grid;place-items:center;font-weight:700;font-size:.95em}
 .qof{font-size:.75em;opacity:.75}
@@ -192,7 +197,7 @@ table.key td,table.key th{border-bottom:1px solid var(--line);padding:6px 8px;te
 .mt tr:first-child td,.mt td:first-child{font-weight:700;background:color-mix(in srgb,var(--acc2) 14%,#fff)}
 .nl{width:100%;height:13mm;display:block}
 .orig .sheet{--pf:"Times New Roman";font-family:"Times New Roman",Times,serif;font-size:11pt;letter-spacing:0;word-spacing:0;line-height:1.2;background:#fff;color:#000;text-align:justify}
-.orig .q{border:0;padding:0;margin:0 0 2.5mm;background:none}
+.orig .q{border:0;padding:0;margin:0 0 2.5mm;background:none;display:block}
 .orig .qh{display:inline;margin:0}.orig .qn{display:inline;background:none;color:#000;width:auto;height:auto;font-size:1em}
 .orig .stem,.orig .stem p{display:inline}
 .orig .opt{display:inline-flex;margin-right:6mm;padding:0}
@@ -329,6 +334,18 @@ function splitOpts(t,have){
   return out;
 }
 
+/* ---- gürültü temizliği: sayfa altlıkları, telif yazıları, PDF'e gömülü takip kodları ---- */
+const BOIL=[/sayfa\s*\d+\s*[\/\-]\s*\d+/,/^sayfa\s*\d+$/,/her\s+hakkı\s+saklıdır/,/telif\s+hak/,/izinsiz\s+(paylaşılamaz|çoğaltılamaz|kullanılamaz|basılamaz)/,/diğer\s+sayfaya\s+geçiniz/,/arka\s+sayfaya\s+geçiniz/,/^\s*\d{1,2}[.\/]\d{1,2}[.\/]\d{2,4}\s*$/,/^başarılar(\s+dilerim|\s+dileriz)?[.!]*$/];
+function isCode(w){return w.length>=10&&/^[A-Za-z0-9]+$/.test(w)&&(w.match(/\d/g)||[]).length>=3&&(w.match(/[A-Za-z]/g)||[]).length>=3&&(w.match(/[A-Za-z]\d|\d[A-Za-z]/g)||[]).length>=3;}
+function cleanLine(t){
+  const l=low(t);
+  if(BOIL.some(r=>r.test(l)))return'';
+  const tk=t.split(' ');
+  if(tk.length>=8){const one=tk.filter(x=>x.length===1).length,j=tk.join('');
+    if(one/tk.length>=.7&&(j.match(/\d/g)||[]).length>=3&&(j.match(/[A-Za-z]/g)||[]).length>=3&&!/[()]/.test(j))return'';}
+  return tk.filter(w=>!isCode(w.replace(/[.,;:]$/,''))).join(' ').trim();
+}
+
 function parse(raw){
   const ex={title:'',sections:[],questions:[]};
   let sec=null,q=null,qid=0,sid=0;
@@ -341,7 +358,7 @@ function parse(raw){
     ex.questions.push(q);
   }
   for(const L of lines){
-    const t=L.trim().replace(/\s+/g,' ');if(!t)continue;
+    const t=cleanLine(L.trim().replace(/\s+/g,' '));if(!t)continue;
     const l=low(t);let m;
     if(/^(adı|ad soyad|ad-soyad|soyadı|öğrencinin|numara|no\s*:|sınıfı?\s*:|tarih\s*:|puan\s*:|imza|okul\s*no)/.test(l))continue;
     if((m=t.match(/^cevap\s*[:\-]\s*\(?([A-Ea-e])\)?\s*\.?$/i))){if(q)q.answer=m[1].toUpperCase();continue;}
@@ -374,9 +391,11 @@ function finalize(ex){
   const mathTitle=/matematik/.test(low(ex.title));
   for(const q of ex.questions){
     const s=secOf(q.sec);
-    let t=q.stem.join(' ');
-    const pm=t.match(/\(\s*(\d{1,3})\s*(?:puan|p\.?)\s*\)/i);
-    if(pm){q.points=+pm[1];t=t.replace(pm[0],' ');}else q.points=s?s.pts:null;
+    let t=q.stem.join(' '),found=null;
+    // puan ifadeleri soru kökünden ayrılır: (20 puan), ....../20 puan, / 20 puan, kök sonunda "20 puan"
+    const PR=[/[.…_]{2,}\s*\/\s*(\d{1,3})\s*(?:puan|p)\b\.?/gi,/\(\s*(\d{1,3})\s*(?:puan|p\.?)\s*\)/gi,/\/\s*(\d{1,3})\s*puan\b\.?/gi,/^\s*(\d{1,3})\s*(?:puan|p)\b\.?/i,/\s(\d{1,3})\s*(?:puan|p)\.?\s*$/i];
+    for(const r of PR){t=t.replace(r,(all,n)=>{if(found===null)found=+n;return' ';});}
+    q.points=found!==null?found:(s?s.pts:null);
     let tf=(s&&s.tf)||/^\(\s*[DY]?\s*\)/.test(t)||/\(\s*D\s*\/\s*Y\s*\)\s*$/i.test(t);
     t=t.replace(/^\(\s*[DY]?\s*\)\s*/,'').replace(/\(\s*D\s*\/\s*Y\s*\)\s*$/i,'').replace(/\s+/g,' ').trim();
     q.text=t;
@@ -555,7 +574,15 @@ function buildDocx(m){
     case'op':return R(' '+t.v+' ',{b:true,color:m.o.cops?opc[t.c]:undefined});
     case'kw':return R(t.v,{b:true});case'neg':return R(t.v,{b:true,hl:true});default:return R(t.v);}}).join('');
   const box=(inner,fill,border)=>'<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>'+['top','left','bottom','right'].map(s=>'<w:'+s+' w:val="single" w:sz="14" w:space="0" w:color="'+border+'"/>').join('')+'</w:tblBorders><w:tblCellMar><w:top w:w="100" w:type="dxa"/><w:left w:w="200" w:type="dxa"/><w:bottom w:w="100" w:type="dxa"/><w:right w:w="200" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="10000"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="5000" w:type="pct"/><w:shd w:val="clear" w:color="auto" w:fill="'+fill+'"/></w:tcPr>'+inner+'</w:tc></w:tr></w:tbl>'+P('','<w:spacing w:after="0" w:line="200" w:lineRule="exact"/>');
-  const gridTbl=(rows)=>{const cols=26,w=360;let s='<w:tbl><w:tblPr><w:tblW w:w="'+cols*w+'" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(x=>'<w:'+x+' w:val="single" w:sz="4" w:space="0" w:color="C3D0DD"/>').join('')+'</w:tblBorders></w:tblPr><w:tblGrid>'+'<w:gridCol w:w="'+w+'"/>'.repeat(cols)+'</w:tblGrid>';
+  // soru kartı: solda soru, sağda ayrı puan sütunu (soru puanı + alınan puan kutusu)
+  const qbox=(inner,pts,fill,border)=>{const C='<w:jc w:val="center"/><w:spacing w:after="0" w:line="260" w:lineRule="auto"/>',sp={spc:0};
+    const side=P(R('Puan',Object.assign({sz:16,b:true,color:'666666'},sp)),C+'<w:spacing w:before="40" w:after="0"/>')+P(R(String(pts),Object.assign({sz:sz+6,b:true,color:hex(m.acc)},sp)),C)
+      +'<w:tbl><w:tblPr><w:jc w:val="center"/><w:tblW w:w="760" w:type="dxa"/><w:tblBorders>'+['top','left','bottom','right'].map(s=>'<w:'+s+' w:val="single" w:sz="12" w:space="0" w:color="'+hex(m.ink)+'"/>').join('')+'</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="760"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="620" w:hRule="exact"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="760" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>'
+      +P(R('Alınan',Object.assign({sz:16,b:true,color:'666666'},sp)),C);
+    return'<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblLayout w:type="fixed"/><w:tblBorders>'+['top','left','bottom','right'].map(s=>'<w:'+s+' w:val="single" w:sz="14" w:space="0" w:color="'+border+'"/>').join('')+'<w:insideV w:val="dashed" w:sz="10" w:space="0" w:color="'+border+'"/></w:tblBorders><w:tblCellMar><w:top w:w="100" w:type="dxa"/><w:left w:w="200" w:type="dxa"/><w:bottom w:w="100" w:type="dxa"/><w:right w:w="160" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="8750"/><w:gridCol w:w="1340"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>'
+      +'<w:tc><w:tcPr><w:tcW w:w="8750" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="'+fill+'"/></w:tcPr>'+inner+'</w:tc>'
+      +'<w:tc><w:tcPr><w:tcW w:w="1340" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="FFFFFF"/></w:tcPr>'+side+P('')+'</w:tc></w:tr></w:tbl>'+P('','<w:spacing w:after="0" w:line="200" w:lineRule="exact"/>');};
+  const gridTbl=(rows)=>{const cols=23,w=360;let s='<w:tbl><w:tblPr><w:tblW w:w="'+cols*w+'" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(x=>'<w:'+x+' w:val="single" w:sz="4" w:space="0" w:color="C3D0DD"/>').join('')+'</w:tblBorders></w:tblPr><w:tblGrid>'+'<w:gridCol w:w="'+w+'"/>'.repeat(cols)+'</w:tblGrid>';
     for(let r=0;r<rows;r++){s+='<w:tr><w:trPr><w:trHeight w:val="'+w+'" w:hRule="exact"/></w:trPr>';for(let c=0;c<cols;c++)s+='<w:tc><w:tcPr><w:tcW w:w="'+w+'" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:after="0" w:line="200" w:lineRule="exact"/></w:pPr></w:p></w:tc>';s+='</w:tr>';}
     return P(R('İşlem alanı',{sz:16,color:'5A7089',b:true,spc:0}),'<w:spacing w:before="80" w:after="20"/>')+s+'</w:tbl>';};
   const linesTbl=(n,h)=>{let s='<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders><w:insideH w:val="single" w:sz="6" w:space="0" w:color="8B8B8B"/><w:bottom w:val="single" w:sz="6" w:space="0" w:color="8B8B8B"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="9600"/></w:tblGrid>';
@@ -584,7 +611,7 @@ function buildDocx(m){
         const q=b.q;let inner='';
         if(b.secTitle)body+=P(R(b.secTitle,{b:true,sz:sz-2}),'<w:spacing w:after="60"/>');
         if(b.passage)body+=box(P(R('Metin',{b:true,color:hex(m.acc),sz:sz-4}))+b.passage.map(s=>P(runsOf(s))).join(''),'FFFFFF',bord);
-        inner+=P(R('Soru '+b.no,{b:true,color:hex(m.acc)})+(m.o.prog?R('  ('+b.no+' / '+b.total+')',{sz:sz-6}):'')+R('      '+b.pts+' puan',{sz:sz-6}),'<w:spacing w:after="60"/>');
+        inner+=P(R('Soru '+b.no,{b:true,color:hex(m.acc)})+(m.o.prog?R('  ('+b.no+' / '+b.total+')',{sz:sz-6}):''),'<w:spacing w:after="60"/>');
         if(b.given){inner+=P(R('Verilenler',{b:true,sz:sz-6,color:hex(m.acc)}))+b.given.map(s=>P(runsOf(s))).join('')+P(R('Soru',{b:true,sz:sz-6,color:hex(m.acc)}),'<w:spacing w:before="60"/>')+b.ask.map(s=>P(runsOf(s),'<w:shd w:val="clear" w:color="auto" w:fill="FFFFFF"/>')).join('');}
         else inner+=b.sents.map(s=>P(runsOf(s))).join('');
         if(q.img)inner+=P(R('[ Görsel alanı – orijinal görseli buraya ekleyin ]',{color:'777777',sz:sz-4}),'<w:jc w:val="center"/><w:spacing w:before="200" w:after="200"/>');
@@ -593,7 +620,7 @@ function buildDocx(m){
         if(q.type==='open'){if(b.grid)inner+=gridTbl(9)+P(R('Cevap: ____________________',{b:true}),'<w:spacing w:before="80"/>');else inner+=linesTbl(b.lines,Math.round(b.lnh*567));}
         if(q.type!=='open'&&b.grid)inner+=gridTbl(6);
         inner+=P('','<w:spacing w:after="0"/>');
-        body+=box(inner,fillC,bord);
+        body+=qbox(inner,b.pts,fillC,bord);
       }
     }
     if(pi===m.pages.length-1)body+=P(R('Sınav bitti. Emeğin için teşekkürler!',{b:true,color:hex(m.acc),sz:sz-4}),'<w:jc w:val="right"/>');
@@ -611,7 +638,7 @@ function buildDocx(m){
     ['word/_rels/document.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>'],
     ['word/document.xml',doc],['word/styles.xml',styles],['word/settings.xml',settings],['word/footer1.xml',footer]]);
 }
-return{parse,sentences,isAsk,autoSelect,burdens,target,points,reduceOpts,tokens,tokHTML,esc,docxToText,docxXmlToText,buildDocx,zip,readZip,words};
+return{cleanLine,parse,sentences,isAsk,autoSelect,burdens,target,points,reduceOpts,tokens,tokHTML,esc,docxToText,docxXmlToText,buildDocx,zip,readZip,words};
 })();
 </script>
 
@@ -812,13 +839,33 @@ function loadScript(src){return new Promise((res,rej)=>{const s=document.createE
 async function pdfToText(buf){
   if(!window.pdfjsLib)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
   pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  const pdf=await pdfjsLib.getDocument({data:buf}).promise;const out=[];
+  const pdf=await pdfjsLib.getDocument({data:buf}).promise;const pages=[];
   for(let i=1;i<=pdf.numPages;i++){
-    const tc=await(await pdf.getPage(i)).getTextContent();const rows=[];
-    for(const it of tc.items){if(!it.str)continue;const y=Math.round(it.transform[5]);let r=rows.find(r=>Math.abs(r.y-y)<3);if(!r){r={y,its:[]};rows.push(r);}r.its.push(it);}
-    rows.sort((a,b)=>b.y-a.y).forEach(r=>out.push(r.its.sort((a,b)=>a.transform[4]-b.transform[4]).map(t=>t.str).join(' ').replace(/\s+/g,' ')));
+    const pg=await pdf.getPage(i),W=pg.getViewport({scale:1}).width,tc=await pg.getTextContent();
+    // çok küçük (filigran/takip kodu) yazıları atla
+    const its=tc.items.filter(it=>it.str&&Math.hypot(it.transform[2],it.transform[3])>=4.5)
+      .map(it=>({s:it.str,x:it.transform[4],y:it.transform[5],w:it.width||0,h:Math.hypot(it.transform[2],it.transform[3])}));
+    const rowsOf=arr=>{const rows=[];for(const t of arr){let r=rows.find(r=>Math.abs(r.y-t.y)<Math.max(2.5,t.h*.35));if(!r){r={y:t.y,its:[]};rows.push(r);}r.its.push(t);}return rows.sort((a,b)=>b.y-a.y);};
+    const lineOf=r=>{const s=r.its.sort((a,b)=>a.x-b.x);const parts=[];let cur='',prev=null;
+      for(const t of s){if(prev){const gap=t.x-(prev.x+prev.w);
+          if(prev.w&&gap>Math.max(28,prev.h*2.5)){parts.push(cur);cur='';}       // geniş boşluk = ayrı sütun (ör. puan kutusu)
+          else if(!prev.w||gap>prev.h*.18)cur+=' ';}
+        cur+=t.s;prev=t;}
+      parts.push(cur);return parts.map(p=>p.replace(/\s+/g,' ').trim()).filter(Boolean);};
+    const mid=W/2,all=rowsOf(its);
+    const cross=all.filter(r=>r.its.some(t=>t.x+t.w<mid-4)&&r.its.some(t=>t.x>mid+4)&&!r.its.some(t=>t.x<mid-4&&t.x+t.w>mid+4)).length;
+    const span=all.filter(r=>r.its.some(t=>t.x<mid-10&&t.x+t.w>mid+10)).length;
+    let lines=[];
+    if(cross>=6&&span<cross*.5){ // iki sütunlu sayfa: önce sol, sonra sağ sütun
+      const spans=t=>t.x<mid-10&&t.x+t.w>mid+10; // ortadan geçen başlıklar sütunlardan önce
+      const F=its.filter(spans),rest=its.filter(t=>!spans(t)),L=rest.filter(t=>t.x+t.w/2<mid),R=rest.filter(t=>t.x+t.w/2>=mid);
+      lines=[...rowsOf(F).flatMap(lineOf),...rowsOf(L).flatMap(lineOf),...rowsOf(R).flatMap(lineOf)];
+    }else lines=all.flatMap(lineOf);
+    pages.push(lines);
   }
-  return out.join('\n');
+  // her sayfada tekrarlanan üst/alt bilgi satırlarını sil
+  const cnt={};if(pages.length>1)pages.forEach(p=>new Set(p).forEach(l=>{if(l.length>=12)cnt[l]=(cnt[l]||0)+1;}));
+  return pages.flatMap(p=>p.filter(l=>!(cnt[l]>=2&&cnt[l]>=Math.ceil(pages.length*.6)))).join('\n');
 }
 const drop=$('drop');
 ['dragenter','dragover'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('on');}));
@@ -912,7 +959,7 @@ function blockHTML(b,o){
   case'psg':return`<div class="sec">${E(b.secTitle)}</div><div class="psg"><div class="lab">Metin</div>${b.passage.map(s=>`<p>${Core.tokHTML(s,o)}</p>`).join('')}</div>`;
   case'q':{const q=b.q;let h='';
     if(b.secTitle)h+=`<div class="sec">${E(b.secTitle)}</div>`;
-    h+=`<div class="q"><div class="qh"><span class="qn">${b.no}</span>${o.prog?`<span class="qof">${b.no} / ${b.total}</span>`:''}<span class="pts">${b.pts} puan</span></div>`;
+    h+=`<div class="q"><div class="qm"><div class="qh"><span class="qn">${b.no}</span>${o.prog?`<span class="qof">${b.no} / ${b.total}</span>`:''}</div>`;
     if(b.given)h+=`<div class="given"><div class="lab">Verilenler</div>${b.given.map(s=>`<p>${Core.tokHTML(s,o)}</p>`).join('')}</div><div class="ask"><div class="lab">Soru</div>${b.ask.map(s=>`<p>${Core.tokHTML(s,o)}</p>`).join('')}</div>`;
     else h+=`<div class="stem">${b.sents.map(s=>`<p>${Core.tokHTML(s,o)}</p>`).join('')}</div>`;
     if(q.img)h+=`<div class="imgph">Görsel alanı – orijinal görseli buraya yapıştırın</div>`;
@@ -920,7 +967,7 @@ function blockHTML(b,o){
     if(q.type==='tf')h+=`<div class="tf"><span class="tfb"><span class="bub"></span><b>D</b> Doğru</span><span class="tfb"><span class="bub"></span><b>Y</b> Yanlış</span></div>`;
     if(q.type==='open'){if(b.grid)h+=`<div class="grid" style="--gh:5.2cm"></div><p style="margin-top:2mm"><b>Cevap:</b> <span class="blank" style="min-width:10em"></span></p>`;else h+=`<div class="lines" style="--lnh:${b.lnh}cm">${'<div class="ln"></div>'.repeat(b.lines)}</div>`;}
     if(q.type!=='open'&&b.grid)h+=`<div class="grid"></div>`;
-    return h+'</div>';}
+    return h+`</div><div class="qs" aria-label="Puan"><span class="sl">Puan</span><b class="sv">${b.pts}</b><span class="sbx"></span><span class="sl">Alınan</span></div></div>`;}
   }
   return'';
 }
